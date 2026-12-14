@@ -58,7 +58,7 @@ def convert_currency(
 
 # Create a new transaction (POST)
 @app.post("/transactions", response_model=schemas.TransactionResponse, status_code=status.HTTP_201_CREATED)
-def craete_transaction(transaction: schemas.TransactionCreate, db:Session = Depends(get_db)):
+def craete_transaction(transaction: schemas.TransactionCreate, db: Session = Depends(get_db)):
     db_transaction = models.Transaction(**transaction.model_dump())
     db.add(db_transaction)
     db.commit()
@@ -78,3 +78,39 @@ def get_transactions(
     if transaction_type:
         query = query.filter(models.Transaction.transaction_type == transaction_type.lower())
     return query.all()
+
+# READ ONE specific transaction by ID (GET)
+@app.get("/transactions/{transaction_id}", response_model=schemas.TransactionResponse)
+def get_transaction(transaction_id: int, db: Session = Depends(get_db)):
+    db_transaction = db.query(models.Transaction).filter(models.Transaction.id == transaction_id)
+    if not db_transaction:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    return db_transaction
+
+# UPDATE an existing transaction by ID (PUT)
+@app.put("/transactions/{transaction_id}", response_model=schemas.TransactionResponse)
+def update_transaction(
+    transaction_id: int,
+    updated_data: schemas.TransactionCreate,
+    db: Session = Depends(get_db)
+):
+    db_transaction = db.query(models.Transaction).filter(models.Transaction.id == transaction_id).first()
+    if not db_transaction:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    for key, value in updated_data.model_dump().items():
+        setattr(db_transaction, key, value)
+
+    db.commit()
+    db.refresh(db_transaction)
+    return db_transaction
+
+# DELETE a transaction by ID (DELETE)
+@app.delete("/transactions/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_transaction(transaction_id:int, db: Session = Depends(get_db)):
+    db_transaction = db.query(models.Transaction).filter(models.Transaction.id == transaction_id).first()
+    if not db_transaction:
+        raise HTTPException(status_code=404, details="Transaction not found")
+
+    db.delete(db_transaction)
+    db.commit()
+    return None 
