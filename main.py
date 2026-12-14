@@ -1,4 +1,14 @@
-from fastapi import FastAPI, HTTPException
+import os
+os.environ["DISABLE_SQLALCHEMY_CEXT"] = "1"
+
+from typing import List, Optional
+from sqlalchemy.orm import  Session
+from fastapi import FastAPI, HTTPException, Depends, status
+
+import models
+import schemas
+from database import engine, get_db
+
 
 app = FastAPI(
     title="Naira-USD Personal Finance API",
@@ -44,3 +54,27 @@ def convert_currency(
         "to_currency": to_currency,
         "exchange_rate": rate
     }
+
+
+# Create a new transaction (POST)
+@app.post("/transactions", response_model=schemas.TransactionResponse, status_code=status.HTTP_201_CREATED)
+def craete_transaction(transaction: schemas.TransactionCreate, db:Session = Depends(get_db)):
+    db_transaction = models.Transaction(**transaction.model_dump())
+    db.add(db_transaction)
+    db.commit()
+    db.refresh(db_transaction)
+    return db_transaction
+
+# READ ALL transactions (GET) with optional filters
+@app.get("transactions", response_model=List[schemas.TransactionResponse])
+def get_transactions(
+    currency: Optional[str] = None,
+    transaction_type: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    query = db.query(models.Transaction)
+    if currency:
+        query = query.filter(models.Transaction.currency == currency.upper())
+    if transaction_type:
+        query = query.filter(models.Transaction.transaction_type == transaction_type.lower())
+    return query.all()

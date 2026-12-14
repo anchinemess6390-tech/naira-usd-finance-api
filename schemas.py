@@ -15,7 +15,7 @@ class TransactionCreate(TransactionBase):
     pass 
 
 # 3. What our API sends BACK to the user (includes id and from the database)
-class TransactionReasponse(TransactionBase):
+class TransactionResponse(TransactionBase):
     id: int
     created_at: datetime
     model_config = ConfigDict(from_attributted=True)

@@ -14,7 +14,7 @@ engine = create_engine(
 )
 
 # 3. A factory that creates temporary "sessions" (conversations) with the database
-Sessionlacal = sessionmaker(autcommit=False, autoflush=False, bind=engine)
+Sessionlacal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
 # 4. Helper function opens a DB connection for each API request, then safely closes it
