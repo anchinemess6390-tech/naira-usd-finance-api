@@ -4,6 +4,9 @@ os.environ["DISABLE_SQLALCHEMY_CEXT"] = "1"
 from typing import List, Optional
 from sqlalchemy.orm import  Session
 from fastapi import FastAPI, HTTPException, Depends, status
+import csv
+import io
+from fastapi.responses import StreamingResponse
 
 import models
 import schemas
@@ -179,3 +182,37 @@ def get_financial_summary(
         "budget_used_percent": budget_used_percent,
         "budget_status": budget_status
     }
+
+# EXPORT TRANSACTIONS TO CSV FILE (GET)
+@app.get("/export/csv")
+def export_transactions_csv(db: Session = Depends(get_db)):
+    transactions = db.query(models.Transaction).all()
+
+    # 1. Create an in-memory text buffer (a virtual file)
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    # 2. Write the spreadsheet column headers
+    writer.writerow(["ID", "Title", "Amount", "Currency", "Type", "Category", "Created At"])
+
+    # 3. Write each database transaction as a row
+    for tx in transactions:
+        writer.writerow([
+            tx.id,
+            tx.title,
+            tx.amount,
+            tx.currency,
+            tx.transaction_type,
+            tx.category,
+            tx.created_at
+        ])
+
+    # 4. Rewind the virtual file back to the very beginning so it can be read
+    output.seek(0)
+
+    # 5. Send it to the browser as a downloadable CSV file
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=transactions.csv"}
+    )
