@@ -109,8 +109,73 @@ def update_transaction(
 def delete_transaction(transaction_id:int, db: Session = Depends(get_db)):
     db_transaction = db.query(models.Transaction).filter(models.Transaction.id == transaction_id).first()
     if not db_transaction:
-        raise HTTPException(status_code=404, details="Transaction not found")
+        raise HTTPException(status_code=404, detail="Transaction not found")
 
     db.delete(db_transaction)
     db.commit()
     return None 
+
+# FINANCIAL SUMMARY & BUDGET ALERTS (GET)
+@app.get("/summary")
+def get_financial_summary(
+    target_currency: str = "NGN",
+    rate: float = 1600.0,
+    monthly_budget: Optional[float] =None,
+    db: Session = Depends(get_db)
+):
+    currency = target_currency.upper()
+    if currency not in ("NGN", "USD"):
+        raise HTTPException(status_code=400, detail="target_currency")
+    if rate <= 0:
+        raise HTTPException(status_code=400, detail="Exchange rate must be greater than Zero")
+
+
+    transactions = db.query(models.Transaction).all()
+
+    total_income = 0.0
+    total_expense = 0.0
+
+    for tx in transactions:
+        # convert amount into the user's chosen target_currency
+        if tx.currency == currency:
+            converted_amount = tx.amount 
+        elif tx.currncy == "USD" and currency == "NGN":
+            converted_amount = tx.amount * rate
+        else: # tx.currency == "NGN" and currency == "USD"
+            converted_amount = tx.amount / rate 
+
+        if tx.transaction_type == "income":
+            total_income += converted_amount
+        elif tx.transaction_type == "expense":
+            total_expense += converted_amount
+
+    total_income = round(total_income, 2)
+    total_expense = round(total_expense, 2)
+    net_balance = round(total_income - total_expense, 2)
+
+    # Budget Alert Logic (80% Warning & 100% Exceeded threshold)
+    budget_status = "No budget set"
+    budget_used_percent = None
+
+    if monthly_budget is not None:
+        if monthly_budget <= 0:
+            raise HTTPException(status_code=400, detail="monthly_budget must be greater than zero")
+        budget_usd_percent = round((total_expense/ monthly_budget) * 100, 1)
+
+        if budget_used_percent >= 100:
+            budget_status = "ALLERT: Budget exceeded (100%)"
+        elif budget_used_percent >= 80:
+            budget_status = "WARNING: Approaching budget limit (80%)"
+        else:
+            budget_status = "OK: Within budget"
+    return {
+        "currency": currency,
+        "exchange_rate_used": rate,
+        "transaction_count": len(transactions),
+        "total_income": total_income,
+        "total_expense": total_expense,
+        "net_balance": net_balance,
+        "monthly_budget": monthly_budget,
+        "budget_used_percent": budget_used_percent,
+        "budget_status": budget_status
+    }
